@@ -11,6 +11,8 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://glarki.github.io/HistoSurg/">
 <meta property="og:image" content="https://glarki.github.io/HistoSurg/assets/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -38,6 +40,8 @@
     <button role="tab" data-case="biopsy" aria-selected="true"><i>1</i><span>Biopsy site</span></button>
     <button role="tab" data-case="margin" aria-selected="false"><i>2</i><span>Margin check</span></button>
   </nav>
+  <button class="icon-btn wide-only" id="btn-qr" aria-label="Show QR code" title="Open on your phone (Q)"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM17.5 14H20M14 17.5V20" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+  <button class="icon-btn wide-only" id="btn-fs" aria-label="Full screen" title="Full screen" hidden><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   <button class="icon-btn" id="btn-info" aria-label="About this demo">i</button>
 </header>
 
@@ -49,6 +53,15 @@
       <div class="vignette"></div>
       <canvas id="fx"></canvas>
       <div class="mode-tag" id="mode-tag">AUGMENTED MICROSCOPE VIEW</div>
+      <div class="light-switch" id="light-switch" role="group" aria-label="Illumination">
+        <button data-light="white" aria-pressed="true">White light</button>
+        <button data-light="fl" aria-pressed="false">5-ALA <small>simulated</small></button>
+      </div>
+      <div class="legend" id="legend">
+        <span><i class="lg glow"></i>Edge of the 5-ALA glow</span>
+        <span><i class="lg line"></i>pCLE-confirmed line</span>
+        <span><i class="lg gain"></i>Tumour beyond the glow</span>
+      </div>
       <div class="hint" id="hint">
         <div class="hint-ring"><span></span></div>
         <b id="hint-title">Your finger is the pCLE probe</b>
@@ -60,7 +73,7 @@
       <aside class="hud" id="hud" data-state="idle">
         <div class="hud-head"><span class="rec"></span><span id="hud-title">pCLE · LIVE</span><span class="hud-model" id="hud-model"></span></div>
         <div class="hud-body">
-          <div class="pcle"><canvas id="pcle" width="264" height="264"></canvas><span class="pcle-empty">no contact</span></div>
+          <div class="pcle"><div class="pcle-clip"><canvas id="pcle" width="264" height="264"></canvas></div><span class="pcle-empty">no contact</span></div>
           <div class="read">
             <div class="cls" id="r-class">Place probe<br>on tissue</div>
             <div class="conf"><b id="r-conf"></b><span>confidence</span></div>
@@ -86,12 +99,13 @@
       <div class="chips" id="chips">
         <button class="chip mic-toggle" id="btn-mic" hidden aria-pressed="false" title="Voice commands (experimental)"><span class="mic"><svg viewBox="0 0 24 24"><use href="#i-mic"/></svg></span><span id="mic-label">Voice</span></button>
         <button class="chip" id="chip-fl" data-cmd="fl"><span class="mic"><svg viewBox="0 0 24 24"><use href="#i-mic"/></svg></span><span>“Fluorescence view”</span></button>
+        <button class="chip" id="chip-compare" data-cmd="compare"><span class="mic"><svg viewBox="0 0 24 24"><use href="#i-mic"/></svg></span><span>“Compare margins”</span></button>
         <button class="chip" id="chip-enlarge" data-cmd="enlarge"><span class="mic"><svg viewBox="0 0 24 24"><use href="#i-mic"/></svg></span><span>“Enlarge pCLE”</span></button>
         <button class="chip" id="chip-clear" data-cmd="clear"><span class="mic"><svg viewBox="0 0 24 24"><use href="#i-mic"/></svg></span><span>“Clear pins”</span></button>
         <button class="chip ghost" id="chip-demo" data-cmd="demo"><span class="play">▶</span><span id="demo-label">Auto demo</span></button>
       </div>
       <div class="ctrl">
-        <label class="lift" for="lift"><span>Lift probe</span>
+        <label class="lift" for="lift"><span>Lift<span class="long"> probe</span></span>
           <input type="range" id="lift" min="0" max="300" step="5" value="0">
           <output id="lift-out">+0 µm</output>
         </label>
@@ -105,6 +119,14 @@
   </div>
 </main>
 
+<div class="qr-pop" id="qr-pop" hidden>
+  <div class="qr-card">
+    <img src="assets/qr.png" alt="QR code for glarki.github.io/HistoSurg" width="320" height="320">
+    <b>Your finger is the probe</b>
+    <span>glarki.github.io/HistoSurg</span>
+  </div>
+</div>
+
 <dialog id="about">
   <form method="dialog"><button class="icon-btn close" aria-label="Close">×</button></form>
   <h2>Histo<b>Surg</b></h2>
@@ -115,10 +137,11 @@
     <li><b>Your finger (or mouse) is the probe.</b> Touch the tissue and hold still for a reading. A pin stays on every spot you checked.</li>
     <li><b>Move slowly.</b> Fast movement lifts the probe, the image blurs and the confidence drops.</li>
     <li><b>Lift probe</b> pulls the probe away from the tissue by hand. On a laptop the scroll wheel does the same.</li>
+    <li>In the margin case, switch between <b>White light</b> and <b>5-ALA</b> at any time. <b>Compare margins</b> shows where the glow ends, where pCLE puts the line, and the tumour in between.</li>
     <li><b>Contact-only</b> switches to a classifier that has never seen a blurred image. Lift the probe over tumour and watch what it claims.</li>
     <li>The chips are the voice commands. Tap them, or switch on <b>Voice</b> and say them (Chrome, Edge, Safari).</li>
   </ul>
-  <p class="keys">Keys: <kbd>1</kbd> <kbd>2</kbd> case · <kbd>F</kbd> fluorescence · <kbd>E</kbd> enlarge · <kbd>C</kbd> clear · <kbd>M</kbd> classifier · <kbd>D</kbd> demo · <kbd>↑</kbd> <kbd>↓</kbd> lift</p>
+  <p class="keys">Keys: <kbd>1</kbd> <kbd>2</kbd> case · <kbd>F</kbd> fluorescence · <kbd>X</kbd> compare · <kbd>E</kbd> enlarge · <kbd>C</kbd> clear · <kbd>M</kbd> classifier · <kbd>D</kbd> demo · <kbd>Q</kbd> QR code · <kbd>↑</kbd> <kbd>↓</kbd> lift</p>
   <h3>The two cases</h3>
   <ul>
     <li><b>Biopsy site.</b> Check the candidate site before the sample is taken, so it comes from viable tumour and not from necrosis or healthy brain.</li>

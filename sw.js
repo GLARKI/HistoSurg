@@ -1,6 +1,6 @@
 // Offline fallback: always try the network first, fall back to the last copy that was fetched.
-const CACHE = 'histosurg-v1';
-const FILES = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/scenes.js', 'assets/biopsy.jpg', 'assets/margin_white.jpg', 'assets/margin_fl.jpg',
+const CACHE = 'histosurg-v2';
+const FILES = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/scenes.js', 'assets/biopsy.jpg', 'assets/margin_white.jpg', 'assets/margin_fl.jpg', 'assets/margin_gain.png', 'assets/qr.png',
   'assets/pcle_healthy.jpg', 'assets/pcle_tumour.jpg', 'assets/pcle_necrosis.jpg', 'assets/icon-192.png', 'manifest.webmanifest'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

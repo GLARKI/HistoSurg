@@ -13,7 +13,7 @@
   const CONTACT_UM = 12;          // resting distance with the probe on the tissue
   const NAIVE_FAILS_UM = 55;      // the contact-only classifier breaks down beyond this
   const PIN_GAP = 64;             // minimum distance between pins (scene px)
-  const CONFIRM_R = 95;           // a pin confirms the resection line within this radius (scene px)
+  const CONFIRM_R = 110;          // a pin confirms the resection line within this radius (scene px)
 
   const $ = (s) => document.querySelector(s);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -39,6 +39,7 @@
     return { cls, base, visible: m.visible ? sample(m.visible, x, y) : 0 };
   }
   const LINE = SC.margin.line.map((pl) => pl.map(([x, y]) => ({ x, y, ok: false })));
+  const GLOW = SC.margin.glow.map((pl) => pl.map(([x, y]) => ({ x, y })));
   const BAND = SC.margin.band.map((pl) => pl.map(([x, y]) => ({ x, y, hide: false })));
   const LINE_N = LINE.reduce((n, pl) => n + pl.length, 0);
 
@@ -47,7 +48,7 @@
   const imgBase = $('#img-base'), imgFl = $('#img-fl'), pc = $('#pcle'), pctx = pc.getContext('2d');
   const S = {
     scene: 'biopsy', layout: '', s: 0.5, k: 1, kf: 1, cw: 640, ch: 486, dpr: 1,
-    fl: false, wipe: 0, enlarged: false, model: 'aware', lift: 0,
+    fl: false, wipe: 0, compare: false, enlarged: false, model: 'aware', lift: 0,
     probe: { on: false, hover: false, touch: false, virtual: false, x: W / 2, y: H / 2, pt: 0, speed: 0, d: 300, since: 0, demoLift: 0 },
     read: { state: 'idle', cls: null, conf: 0, d: 300, truth: null, reason: '', holdUntil: 0, held: false },
     dwell: 0, dwellKey: null,
@@ -67,7 +68,8 @@
     let aw, ah;
     if (mode === 'below') {
       aw = $('.main').clientWidth - 20;
-      ah = Math.max(170, h - $('.top').offsetHeight - hud.offsetHeight - $('.panel-col').offsetHeight - 36);
+      const fit = h - $('.top').offsetHeight - hud.offsetHeight - $('.panel-col').offsetHeight - 36;
+      ah = Math.max(fit, Math.min(aw * H / W, h * 0.42));        // on short screens the controls scroll instead of the view shrinking
     } else { stage.style.width = stage.style.height = '10px'; aw = area.clientWidth; ah = area.clientHeight; }
     const sc = Math.min(aw / W, ah / H);
     S.cw = Math.max(120, Math.floor(W * sc)); S.ch = Math.round(S.cw * H / W);
@@ -113,7 +115,7 @@
     if (name === 'margin') imgFl.src = SC.margin.fl;
     document.querySelectorAll('.cases button').forEach((b) => b.setAttribute('aria-selected', b.dataset.case === name));
     $('#task').innerHTML = TASK[name];
-    P.on = false; P.d = 300; R.state = 'idle'; R.holdUntil = 0; S.dwell = 0;
+    P.on = false; P.d = 300; R.state = 'idle'; R.holdUntil = 0; R.held = false; S.dwell = 0;
     S.fl = false; S.wipe = 0; applyWipe(); clearTimeout(flTimer);
     if (name === 'margin' && !quiet) flTimer = setTimeout(() => { if (S.scene === 'margin' && !S.fl) { setFl(true); pop('Fluorescence view'); } }, 650);
     syncChips(); updateTally(); relayout();
@@ -123,6 +125,9 @@
   function syncChips() {
     $('#chip-fl').lastElementChild.textContent = S.fl ? '“White light”' : '“Fluorescence view”';
     $('#chip-fl').classList.toggle('active', S.fl);
+    document.querySelectorAll('#light-switch button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.light === 'fl') === S.fl));
+    $('#chip-compare').lastElementChild.textContent = S.compare ? '“Hide comparison”' : '“Compare margins”';
+    $('#chip-compare').classList.toggle('active', S.compare); document.body.classList.toggle('compare', S.compare);
     $('#chip-enlarge').lastElementChild.textContent = S.enlarged ? '“Shrink pCLE”' : '“Enlarge pCLE”';
     $('#chip-demo').classList.toggle('active', !!S.demo);
     $('#demo-label').textContent = S.demo ? 'Stop demo' : 'Auto demo';
@@ -136,16 +141,17 @@
   function clearPins() {
     S.pins[S.scene] = [];
     if (S.scene === 'biopsy') S.best = null;
-    else { S.coverage = 0; S.marginDone = false; LINE.forEach((pl) => pl.forEach((q) => { q.ok = false; })); BAND.forEach((pl) => pl.forEach((q) => { q.hide = false; })); }
+    else { S.coverage = 0; S.marginDone = false; S.compare = false; syncChips(); LINE.forEach((pl) => pl.forEach((q) => { q.ok = false; })); BAND.forEach((pl) => pl.forEach((q) => { q.hide = false; })); }
     updateTally();
   }
   function setEnlarged(on) { S.enlarged = on; document.body.classList.toggle('enlarged', on); syncChips(); relayout(); }
   function setModel(m) {
     S.model = m; syncChips(); relayout();
-    if (m === 'naive') once('naive', 'Contact-only classifier: lift the probe over tumour and watch', 'amber');
+    if (m === 'naive') once('naive', 'Contact-only: lift the probe over tumour and watch', 'amber');
   }
   function run(cmd) {
     if (cmd === 'fl') { if (S.scene !== 'margin') setScene('margin', true); setFl(!S.fl); pop(S.fl ? 'Fluorescence view' : 'White light'); }
+    else if (cmd === 'compare') { if (S.scene !== 'margin') setScene('margin', true); S.compare = !S.compare; syncChips(); pop(S.compare ? 'Compare margins' : 'Hide comparison'); if (S.compare && !S.pins.margin.length) toast('The comparison fills in where pCLE has checked', 'healthy'); }
     else if (cmd === 'enlarge') { setEnlarged(!S.enlarged); pop(S.enlarged ? 'Enlarge pCLE' : 'Shrink pCLE'); }
     else if (cmd === 'clear') { stopDemo(); clearPins(); pop('Clear pins'); }
     else if (cmd === 'demo') { if (S.demo) stopDemo(); else startDemo(); }
@@ -165,8 +171,8 @@
     if (S.scene === 'biopsy') {
       if (cls === 'tumour' && conf >= 0.85) {
         if (!S.best || pin.conf > S.best.conf) S.best = pin;
-        once('b-tumour', 'Viable tumour confirmed · take the sample here', 'tumour');
-      } else if (cls === 'necrosis') once('b-necrosis', 'Necrosis · a sample from here may give no diagnosis', 'amber');
+        once('b-tumour', 'Viable tumour confirmed · sample here', 'tumour');
+      } else if (cls === 'necrosis') once('b-necrosis', 'Necrosis · a sample here may give no diagnosis', 'amber');
       else if (cls === 'healthy') once('b-healthy', 'Healthy tissue · no sample here', 'healthy');
     } else if (cls !== 'uncertain') {
       if (cls === 'tumour' && tissueAt('margin', x, y).visible < 0.25) once('m-beyond', 'Tumour where hardly anything glows', 'tumour');
@@ -176,7 +182,8 @@
       S.coverage = n / LINE_N;
       if (S.coverage >= 0.9 && !S.marginDone) {
         S.marginDone = true; S.coverage = 1; LINE.forEach((pl) => pl.forEach((q) => { q.ok = true; })); BAND.forEach((pl) => pl.forEach((q) => { q.hide = true; }));
-        toast('Resection line confirmed with pCLE', 'healthy', 4200); buzz([20, 60, 30]);
+        toast('Resection line confirmed · compare it with the glow', 'healthy', 4600); buzz([20, 60, 30]);
+        S.compare = true; syncChips();
       }
     }
     updateTally();
@@ -260,7 +267,8 @@
     const near = nearestPin(P.x, P.y), gap = Math.max(PIN_GAP, 22 / S.s);
     let replace = null;
     if (near && near.dist < gap) {
-      if (near.pin.cls !== key && key !== 'uncertain') replace = near.pin; else { S.dwell = 0; return; }
+      const better = near.pin.cls !== key ? key !== 'uncertain' : R.conf * 100 > near.pin.conf + 4;      // a clearer reading replaces the old pin
+      if (better) replace = near.pin; else { S.dwell = 0; return; }
     }
     S.dwell += dt / (key === 'uncertain' ? 0.9 : 0.45);
     if (S.dwell >= 1) { addPin(P.x, P.y, key, R.conf, replace); S.dwell = 0; }
@@ -297,6 +305,7 @@
   }
 
   // ------------------------------------------------------------------ live pCLE inset (real frames of the tissue proxies)
+  const gainImg = new Image(); gainImg.src = SC.margin.gain;
   const sprites = {};
   for (const c of ['healthy', 'tumour', 'necrosis']) { sprites[c] = new Image(); sprites[c].src = `assets/pcle_${c}.jpg`; }
   const cell = SC.pcle.cell, half = Math.round(cell * 0.275);
@@ -355,6 +364,17 @@
       const pulse = 0.6 + 0.25 * Math.sin(t * 4);
       ctx.strokeStyle = COL.uncertain; ctx.globalAlpha = pulse * (0.45 + 0.55 * S.wipe); ctx.lineWidth = 3 * k; ctx.setLineDash([11 * k, 9 * k]);
       strokeRuns(BAND, (q) => !q.hide); ctx.setLineDash([]); ctx.globalAlpha = 1;
+      if (S.compare) {
+        const checked = pins.filter((q) => q.cls !== 'uncertain');
+        if ((S.marginDone || checked.length) && gainImg.complete && gainImg.naturalWidth) {
+          ctx.save();
+          if (!S.marginDone) { ctx.beginPath(); for (const q of checked) { ctx.moveTo(q.x * s + CONFIRM_R * s, q.y * s); ctx.arc(q.x * s, q.y * s, CONFIRM_R * s, 0, Math.PI * 2); } ctx.clip(); }
+          ctx.drawImage(gainImg, 0, 0, S.cw, S.ch); ctx.restore();
+        }
+        ctx.setLineDash([1, 7 * k]);
+        ctx.strokeStyle = 'rgba(9,11,34,.7)'; ctx.lineWidth = 5.5 * k; strokeRuns(GLOW, () => true);
+        ctx.strokeStyle = '#FFC2E4'; ctx.lineWidth = 3.2 * k; strokeRuns(GLOW, () => true); ctx.setLineDash([]);
+      }
       ctx.strokeStyle = COL.healthy; ctx.lineWidth = 4.5 * k; ctx.shadowColor = COL.healthy; ctx.shadowBlur = 10 * k;
       strokeRuns(LINE, (q) => q.ok); ctx.shadowBlur = 0;
       if (!pins.length && S.wipe > 0.95) {
@@ -375,8 +395,10 @@
       ctx.fillStyle = COL[q.cls]; ctx.beginPath(); ctx.arc(x, y, pr * grow, 0, Math.PI * 2); ctx.fill();
       if (q.cls === 'uncertain') { ctx.fillStyle = '#0a0c26'; ctx.font = `800 ${pr * 1.5}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('?', x, y + 0.5); }
       const left = q.x > W * 0.5, lx = x + (left ? -1 : 1) * (pr + 9 * k);
+      const under = P.on && Math.hypot(P.x - q.x, P.y - q.y) < 110;                    // the probe's own label is enough
+      if (under) continue;
       if (q === S.best) tag(lx, y, 'Biopsy here · tumour ' + q.conf + '%', { align: left ? 'right' : 'left', fill: DARK.tumour });
-      else if (age < 2.8 && !(P.on && Math.hypot(P.x - q.x, P.y - q.y) < 110)) tag(lx, y, (S.scene === 'margin' && q.cls === 'healthy' ? 'Clear' : NICE[q.cls]) + (q.cls === 'uncertain' ? '' : ' ' + q.conf + '%'), { align: left ? 'right' : 'left', fill: DARK[q.cls], alpha: Math.min(1, (2.8 - age) / 0.5), size: 12 });
+      else if (age < 2.8) tag(lx, y, (S.scene === 'margin' && q.cls === 'healthy' ? 'Clear' : NICE[q.cls]) + (q.cls === 'uncertain' ? '' : ' ' + q.conf + '%'), { align: left ? 'right' : 'left', fill: DARK[q.cls], alpha: Math.min(1, (2.8 - age) / 0.5), size: 12 });
     }
 
     // probe
@@ -392,7 +414,7 @@
       if (!P.touch) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 2.2 * k, 0, Math.PI * 2); ctx.fill(); }
       const prog = st === 'acquiring' ? (now - P.since) / 380 : S.dwell;
       if (prog > 0.02) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3.6 * k; ctx.beginPath(); ctx.arc(x, y, r + 9 * k, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, prog)); ctx.stroke(); }
-      const above = y - r - 34 * k > 8, ty = above ? y - r - 34 * k : y + r + 34 * k;
+      const above = y - r - 34 * k > 44, ty = above ? y - r - 34 * k : y + r + 34 * k;
       if (st === 'uncertain') tag(x, ty, R.reason === 'far' ? 'Low confidence · move closer' : 'Mixed signal · check again', { align: 'center', fill: COL.uncertain, color: '#0a0c26' });
       else if (st === 'result') tag(x, ty, LABEL[R.cls] + ' ' + Math.round(R.conf * 100) + '%', { align: 'center', fill: DARK[R.cls] });
       if (P.virtual) { ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.beginPath(); ctx.arc(x, y, 5 * k, 0, Math.PI * 2); ctx.fill(); }
@@ -479,6 +501,7 @@
     const s = text.toLowerCase();
     if (/fluor|blue light|five|5.?ala/.test(s)) { if (!(S.scene === 'margin' && S.fl)) run('fl'); }
     else if (/white/.test(s)) { if (S.scene === 'margin' && S.fl) run('fl'); }
+    else if (/compar|versus|difference/.test(s)) run('compare');
     else if (/enlarge|bigger|zoom/.test(s)) { if (!S.enlarged) run('enlarge'); }
     else if (/shrink|smaller|reduce/.test(s)) { if (S.enlarged) run('enlarge'); }
     else if (/clear|reset|remove/.test(s)) run('clear');
@@ -493,7 +516,7 @@
     rec.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) heard(e.results[i][0].transcript); };
     rec.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture') { setMic(false); toast('No microphone access · tap the commands instead', 'amber'); } };
     rec.onend = () => { if (listening) { try { rec.start(); } catch (e) { setMic(false); } } };
-    try { rec.start(); toast('Listening · say “Fluorescence view”, “Enlarge pCLE”, “Clear pins”'); } catch (e) { setMic(false); }
+    try { rec.start(); toast('Listening · say “Fluorescence view” or “Enlarge pCLE”'); } catch (e) { setMic(false); }
   }
   if (SR) { $('#btn-mic').hidden = false; $('#btn-mic').addEventListener('click', () => setMic(!listening)); }
 
@@ -502,6 +525,13 @@
   document.querySelectorAll('.chip[data-cmd]').forEach((b) => b.addEventListener('click', () => run(b.dataset.cmd)));
   document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => setModel(b.dataset.model)));
   $('#lift').addEventListener('input', (e) => setLift(+e.target.value));
+  document.querySelectorAll('#light-switch button').forEach((b) => b.addEventListener('click', () => { const on = b.dataset.light === 'fl'; if (on !== S.fl) { clearTimeout(flTimer); setFl(on); pop(on ? 'Fluorescence view' : 'White light'); } }));
+  for (const ev of ['pointerdown', 'pointermove']) $('#light-switch').addEventListener(ev, (e) => { e.stopPropagation(); P.hover = false; });
+  const qrPop = $('#qr-pop');
+  function toggleQr(on) { qrPop.hidden = on == null ? !qrPop.hidden : !on; }
+  $('#btn-qr').addEventListener('click', () => toggleQr(true)); qrPop.addEventListener('click', () => toggleQr(false));
+  const fsEl = document.documentElement;
+  if (fsEl.requestFullscreen) { $('#btn-fs').hidden = false; $('#btn-fs').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else fsEl.requestFullscreen().catch(() => {}); }); }
   const about = $('#about');
   $('#btn-info').addEventListener('click', () => { if (about.showModal) about.showModal(); else about.setAttribute('open', ''); });
   about.addEventListener('click', (e) => { if (e.target === about) about.close(); });
@@ -509,7 +539,7 @@
     if (about.open || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key.toLowerCase();
     if (k === '1') setScene('biopsy'); else if (k === '2') setScene('margin');
-    else if (k === 'f') run('fl'); else if (k === 'e') run('enlarge'); else if (k === 'c') run('clear'); else if (k === 'd') run('demo');
+    else if (k === 'f') run('fl'); else if (k === 'x') run('compare'); else if (k === 'q') toggleQr(); else if (k === 'escape') toggleQr(false); else if (k === 'e') run('enlarge'); else if (k === 'c') run('clear'); else if (k === 'd') run('demo');
     else if (k === 'm') setModel(S.model === 'aware' ? 'naive' : 'aware');
     else if (k === 'arrowup') { setLift(S.lift + 10); e.preventDefault(); } else if (k === 'arrowdown') { setLift(S.lift - 10); e.preventDefault(); }
   });
@@ -530,5 +560,5 @@
   requestAnimationFrame(frame);
   if (q.has('demo')) setTimeout(startDemo, 1200);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  window.HS = { S, run, setScene, setModel, setLift, startDemo, stopDemo, probeDown, probeMove, probeUp, tissueAt };   // handy in the console
+  window.HS = { S, R, P, run, setScene, setModel, setLift, startDemo, stopDemo, probeDown, probeMove, probeUp, tissueAt };   // handy in the console
 })();
