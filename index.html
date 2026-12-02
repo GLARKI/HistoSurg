@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>HistoSurg · In focus, even when the probe isn't</title>
+<meta name="description" content="Interactive concept mock-up: your finger is a confocal endomicroscopy (pCLE) probe. See a tissue read-out inside the surgical microscope view, for biopsy-site confirmation and for margin checks next to 5-ALA.">
+<meta name="theme-color" content="#05060f">
+<meta property="og:title" content="HistoSurg · In focus, even when the probe isn't">
+<meta property="og:description" content="Your finger is the pCLE probe. An interactive concept mock-up of a tissue read-out inside the surgical microscope view.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://glarki.github.io/HistoSurg/">
+<meta property="og:image" content="https://glarki.github.io/HistoSurg/assets/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="HistoSurg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="preload" as="image" href="assets/biopsy.jpg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-layout="overlay" data-case="biopsy">
+
+<header class="top">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 48 48" aria-hidden="true">
+      <circle cx="24" cy="24" r="13.5" fill="none" stroke="#FF3DA8" stroke-width="3.2"/>
+      <path d="M24 2.5v6M24 39.5v6M2.5 24h6M39.5 24h6" stroke="#FF3DA8" stroke-width="3.2" stroke-linecap="round"/>
+      <circle cx="24" cy="24" r="4.6" fill="#2ED6BE"/>
+    </svg>
+    <span class="name">Histo<b>Surg</b></span>
+    <span class="tagline">In focus, even when the probe isn't</span>
+  </div>
+  <nav class="cases" role="tablist" aria-label="Use case">
+    <button role="tab" data-case="biopsy" aria-selected="true"><i>1</i><span>Biopsy site</span></button>
+    <button role="tab" data-case="margin" aria-selected="false"><i>2</i><span>Margin check</span></button>
+  </nav>
+  <button class="icon-btn" id="btn-info" aria-label="About this demo">i</button>
+</header>
+
+<main class="main">
+  <div id="stage-area">
+    <div class="stage" id="stage">
+      <img class="scene" id="img-base" alt="Phantom brain surface seen through the surgical microscope" draggable="false">
+      <img class="scene fl" id="img-fl" alt="" draggable="false">
+      <div class="vignette"></div>
+      <canvas id="fx"></canvas>
+      <div class="mode-tag" id="mode-tag">AUGMENTED MICROSCOPE VIEW</div>
+      <div class="hint" id="hint">
+        <div class="hint-ring"><span></span></div>
+        <b id="hint-title">Your finger is the pCLE probe</b>
+        <p id="hint-text">Touch the tissue and hold still for a reading.</p>
+      </div>
+      <div class="voice-pop" id="voice-pop"><span class="mic"><svg viewBox="0 0 24 24"><use href="#i-mic"/></svg></span><b id="voice-text"></b></div>
+      <div class="toast" id="toast"></div>
+
+      <aside class="hud" id="hud" data-state="idle">
+        <div class="hud-head"><span class="rec"></span><span id="hud-title">pCLE · LIVE</span><span class="hud-model" id="hud-model"></span></div>
+        <div class="hud-body">
+          <div class="pcle"><canvas id="pcle" width="264" height="264"></canvas><span class="pcle-empty">no contact</span></div>
+          <div class="read">
+            <div class="cls" id="r-class">Place probe<br>on tissue</div>
+            <div class="conf"><b id="r-conf"></b><span>confidence</span></div>
+            <div class="bar"><i id="r-bar"></i></div>
+            <div class="truth" id="r-truth"></div>
+          </div>
+        </div>
+        <div class="hud-foot">
+          <div id="r-dist">Probe–tissue distance –</div>
+          <div id="r-focus"></div>
+        </div>
+        <div class="tally" id="tally"></div>
+      </aside>
+    </div>
+  </div>
+
+  <div id="slot-below"></div>
+
+  <div class="panel-col">
+    <div id="slot-side"></div>
+    <div class="dock">
+      <p class="task" id="task"></p>
+      <div class="chips" id="chips">
+        <button class="chip mic-toggle" id="btn-mic" hidden aria-pressed="false" title="Voice commands (experimental)"><span class="mic"><svg viewBox="0 0 24 24"><use href="#i-mic"/></svg></span><span id="mic-label">Voice</span></button>
+        <button class="chip" id="chip-fl" data-cmd="fl"><span class="mic"><svg viewBox="0 0 24 24"><use href="#i-mic"/></svg></span><span>“Fluorescence view”</span></button>
+        <button class="chip" id="chip-enlarge" data-cmd="enlarge"><span class="mic"><svg viewBox="0 0 24 24"><use href="#i-mic"/></svg></span><span>“Enlarge pCLE”</span></button>
+        <button class="chip" id="chip-clear" data-cmd="clear"><span class="mic"><svg viewBox="0 0 24 24"><use href="#i-mic"/></svg></span><span>“Clear pins”</span></button>
+        <button class="chip ghost" id="chip-demo" data-cmd="demo"><span class="play">▶</span><span id="demo-label">Auto demo</span></button>
+      </div>
+      <div class="ctrl">
+        <label class="lift" for="lift"><span>Lift probe</span>
+          <input type="range" id="lift" min="0" max="300" step="5" value="0">
+          <output id="lift-out">+0 µm</output>
+        </label>
+        <div class="seg" role="group" aria-label="Classifier">
+          <button data-model="aware" aria-pressed="true">Blur-aware</button>
+          <button data-model="naive" aria-pressed="false">Contact-only</button>
+        </div>
+      </div>
+      <p class="note">Concept mock-up · phantom footage · read-outs are scripted, not model output · not a medical device</p>
+    </div>
+  </div>
+</main>
+
+<dialog id="about">
+  <form method="dialog"><button class="icon-btn close" aria-label="Close">×</button></form>
+  <h2>Histo<b>Surg</b></h2>
+  <p class="lead">In focus, even when the probe isn't.</p>
+  <p>Probe-based confocal laser endomicroscopy (pCLE) shows single cells during surgery, but only while the probe is placed just right. HistoSurg is about a tissue classifier that stays reliable when the image blurs, says so when it cannot decide, and shows its answer where the surgeon is already looking: inside the microscope view.</p>
+  <h3>How to use it</h3>
+  <ul>
+    <li><b>Your finger (or mouse) is the probe.</b> Touch the tissue and hold still for a reading. A pin stays on every spot you checked.</li>
+    <li><b>Move slowly.</b> Fast movement lifts the probe, the image blurs and the confidence drops.</li>
+    <li><b>Lift probe</b> pulls the probe away from the tissue by hand. On a laptop the scroll wheel does the same.</li>
+    <li><b>Contact-only</b> switches to a classifier that has never seen a blurred image. Lift the probe over tumour and watch what it claims.</li>
+    <li>The chips are the voice commands. Tap them, or switch on <b>Voice</b> and say them (Chrome, Edge, Safari).</li>
+  </ul>
+  <p class="keys">Keys: <kbd>1</kbd> <kbd>2</kbd> case · <kbd>F</kbd> fluorescence · <kbd>E</kbd> enlarge · <kbd>C</kbd> clear · <kbd>M</kbd> classifier · <kbd>D</kbd> demo · <kbd>↑</kbd> <kbd>↓</kbd> lift</p>
+  <h3>The two cases</h3>
+  <ul>
+    <li><b>Biopsy site.</b> Check the candidate site before the sample is taken, so it comes from viable tumour and not from necrosis or healthy brain.</li>
+    <li><b>Margin check.</b> 5-ALA fluorescence shows roughly where tumour is and fades at the edge. Check the edge spot by spot until the resection line is confirmed.</li>
+  </ul>
+  <h3>What is real and what is not</h3>
+  <ul>
+    <li><b>Real:</b> the microscope images are our own recordings of brain phantoms. The pCLE images are our own frames of three tissue proxies (two sponges and paper), recorded with a precision stage.</li>
+    <li><b>Scripted:</b> where the "tumour" lies, every class and percentage, and the fluorescence, which is a colour transform of the red phantom structure. The blur follows a simple defocus model. No classifier runs in this page.</li>
+    <li>The labels tumour, healthy and necrosis are assigned to our proxies for illustration only. This is a student concept, not a medical device.</li>
+  </ul>
+  <h3>Who</h3>
+  <p>Group 3 of the Hamlyn Winter School on Surgical Imaging and Vision 2026, London: Hela Hałas, Micol Bracco, Leon Kehler, Gijs Luijten.</p>
+  <p class="links"><a href="https://github.com/GLARKI/HistoSurg" target="_blank" rel="noopener">Source of this page</a> · <a href="https://github.com/leonkeh/hws_group3" target="_blank" rel="noopener">Project repository</a></p>
+</dialog>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+</svg>
+
+<script src="js/scenes.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

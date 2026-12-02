@@ -1,0 +1,14 @@
+{
+  "name": "HistoSurg",
+  "short_name": "HistoSurg",
+  "description": "Interactive concept mock-up: your finger is the pCLE probe.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#05060f",
+  "theme_color": "#05060f",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
