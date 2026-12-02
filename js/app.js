@@ -99,7 +99,7 @@
     $('#voice-text').textContent = '“' + text + '”'; const el = $('#voice-pop'); el.classList.add('on');
     clearTimeout(popTimer); popTimer = setTimeout(() => el.classList.remove('on'), 1500);
   }
-  const buzz = (ms) => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) { /* not available */ } };
+  const buzz = (ms) => { try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(ms); } catch (e) { /* not available */ } };
   const hideHint = () => $('#hint').classList.add('gone');
 
   // ------------------------------------------------------------------ scenes, commands
