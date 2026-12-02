@@ -60,7 +60,7 @@
   // ------------------------------------------------------------------ layout
   function layout() {
     const w = window.innerWidth, h = window.innerHeight;
-    const mode = (w >= 1000 && h >= 680) ? 'overlay' : (w / h > 1.2 ? 'side' : 'below');
+    const mode = (w >= 740 && h >= 680) ? 'overlay' : (w / h > 1.2 ? 'side' : 'below');
     if (mode !== S.layout) {
       S.layout = mode; document.body.dataset.layout = mode;
       ({ overlay: stage, below: $('#slot-below'), side: $('#slot-side') })[mode].appendChild(hud);
